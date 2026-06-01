@@ -8,6 +8,8 @@ import oracledb
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "pendecia-dev-secret")
 
+RESULTS_PER_PAGE = 20
+
 
 PRESCRIPTIONS_WITHOUT_CLOSING_QUERY = """
     SELECT
@@ -211,6 +213,17 @@ def normalize_row(row: dict[str, Any]) -> dict[str, Any]:
         "processos_pendentes": pending_processes(row),
     }
 
+def normalize_patient_search_term(patient_name: str) -> str:
+    return " ".join(patient_name.upper().split())
+
+
+def build_exact_patient_name_filter(patient_name: str) -> tuple[str, dict[str, str]]:
+    return (
+        "UPPER(TRIM(REGEXP_REPLACE(p.NM_PACIENTE, '[[:space:]]+', ' '))) "
+        "= :exact_patient_name",
+        {"exact_patient_name": normalize_patient_search_term(patient_name)},
+    )
+
 def build_patient_name_filter(patient_name: str) -> tuple[str, dict[str, str]]:
     terms = [term for term in patient_name.upper().split() if len(term) >= 2]
     if not terms:
@@ -228,15 +241,65 @@ def build_patient_name_filter(patient_name: str) -> tuple[str, dict[str, str]]:
     return " OR ".join(filters), params
 
 
-def search_patient_attendances(patient_name: str) -> list[dict[str, Any]]:
-    patient_name_filter, params = build_patient_name_filter(patient_name)
+def execute_patient_attendance_search(
+    cursor: Any,
+    patient_name_filter: str,
+    params: dict[str, str],
+) -> list[dict[str, Any]]:
     query = PATIENT_ATTENDANCE_QUERY.format(
         patient_name_filter=patient_name_filter,
     )
+    cursor.execute(query, params)
+    return [normalize_row(row) for row in rows_as_dicts(cursor)]
+
+
+def search_patient_attendances(patient_name: str) -> tuple[list[dict[str, Any]], str]:
+    exact_filter, exact_params = build_exact_patient_name_filter(patient_name)
+    similar_filter, similar_params = build_patient_name_filter(patient_name)
+
     with get_oracle_connection() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(query, params)
-            return [normalize_row(row) for row in rows_as_dicts(cursor)]
+            exact_attendances = execute_patient_attendance_search(
+                cursor,
+                exact_filter,
+                exact_params,
+            )
+            if exact_attendances:
+                return exact_attendances, "exact"
+
+            return (
+                execute_patient_attendance_search(
+                    cursor,
+                    similar_filter,
+                    similar_params,
+                ),
+                "similar",
+            )
+
+
+def paginate_attendances(
+    attendances: list[dict[str, Any]],
+    page: int,
+) -> dict[str, Any]:
+    total = len(attendances)
+    total_pages = max((total + RESULTS_PER_PAGE - 1) // RESULTS_PER_PAGE, 1)
+    current_page = min(max(page, 1), total_pages)
+    start = (current_page - 1) * RESULTS_PER_PAGE
+    end = start + RESULTS_PER_PAGE
+
+    return {
+        "items": attendances[start:end],
+        "page": current_page,
+        "per_page": RESULTS_PER_PAGE,
+        "total_pages": total_pages,
+        "total": total,
+        "start": start + 1 if total else 0,
+        "end": min(end, total),
+        "has_previous": current_page > 1,
+        "has_next": current_page < total_pages,
+        "previous_page": current_page - 1,
+        "next_page": current_page + 1,
+    }
 
 def summarize_attendances(attendances: list[dict[str, Any]]) -> dict[str, int]:
     with_pending = sum(1 for attendance in attendances if attendance["qt_pendencias"])
@@ -309,30 +372,50 @@ def get_attendance_details(
 @app.route("/", methods=["GET", "POST"])
 def index():
     attendances = []
+    visible_attendances = []
     summary = summarize_attendances(attendances)
+    pagination = paginate_attendances(attendances, 1)
     patient_name = ""
+    match_type = ""
 
     if request.method == "POST":
         patient_name = request.form.get("patient_name", "").strip()
-        if not patient_name:
-            flash("Digite o nome do paciente para realizar a busca.", "warning")
-        else:
-            try:
-                attendances = search_patient_attendances(patient_name)
-                summary = summarize_attendances(attendances)
-                if not attendances:
-                    flash(
-                        "Nenhum atendimento foi encontrado para esse nome ou nomes similares.",
-                        "info",
-                    )
-            except Exception as exc:  # noqa: BLE001 - surface operational DB errors to the UI
-                flash(str(exc), "error")
+        page = 1
+    else:
+        patient_name = request.args.get("patient_name", "").strip()
+        try:
+            page = int(request.args.get("page", "1"))
+        except ValueError:
+            page = 1
+
+    if patient_name:
+        try:
+            attendances, match_type = search_patient_attendances(patient_name)
+            summary = summarize_attendances(attendances)
+            pagination = paginate_attendances(attendances, page)
+            visible_attendances = pagination["items"]
+            if not attendances:
+                flash(
+                    "Nenhum atendimento foi encontrado para esse nome ou nomes similares.",
+                    "info",
+                )
+            elif match_type == "similar":
+                flash(
+                    "Nenhum nome exato foi encontrado. Exibindo nomes similares.",
+                    "info",
+                )
+        except Exception as exc:  # noqa: BLE001 - surface operational DB errors to the UI
+            flash(str(exc), "error")
+    elif request.method == "POST":
+        flash("Digite o nome do paciente para realizar a busca.", "warning")
 
     return render_template(
         "index.html",
-        attendances=attendances,
+        attendances=visible_attendances,
         summary=summary,
         patient_name=patient_name,
+        match_type=match_type,
+        pagination=pagination,
     )
 
 @app.route("/atendimento/<int:cd_atendimento>")

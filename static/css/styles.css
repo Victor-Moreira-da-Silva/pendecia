@@ -385,3 +385,48 @@ tbody tr:hover {
         grid-template-columns: 1fr;
     }
 }
+.pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 24px 24px;
+}
+
+.pagination-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 150px;
+    border-radius: 14px;
+    padding: 12px 18px;
+    background: var(--primary);
+    color: #ffffff;
+    font-weight: 800;
+    text-decoration: none;
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.pagination-button:hover {
+    background: var(--primary-dark);
+    transform: translateY(-1px);
+}
+
+.pagination-button.disabled {
+    background: var(--border);
+    color: var(--muted);
+    cursor: not-allowed;
+    transform: none;
+}
+
+.pagination-status {
+    color: var(--primary-dark);
+    font-weight: 800;
+}
+
+@media (max-width: 700px) {
+    .pagination {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}
