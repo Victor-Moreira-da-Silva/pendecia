@@ -1,0 +1,242 @@
+:root {
+    --background: #eef4ff;
+    --card: #ffffff;
+    --primary: #1d4ed8;
+    --primary-dark: #1e3a8a;
+    --text: #172033;
+    --muted: #64748b;
+    --border: #dbe4f0;
+    --danger-bg: #fee2e2;
+    --danger-text: #991b1b;
+    --ok-bg: #dcfce7;
+    --ok-text: #166534;
+    --warning-bg: #fef3c7;
+    --info-bg: #dbeafe;
+    --error-bg: #fee2e2;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background: linear-gradient(135deg, var(--background), #f8fbff);
+    color: var(--text);
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+.page {
+    width: min(1120px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 48px 0;
+}
+
+.hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 24px;
+}
+
+.eyebrow {
+    margin: 0 0 8px;
+    color: var(--primary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+h1,
+h2 {
+    margin: 0;
+    color: var(--primary-dark);
+}
+
+h1 {
+    font-size: clamp(2rem, 6vw, 4rem);
+    line-height: 1;
+}
+
+h2 {
+    font-size: 1.45rem;
+}
+
+.subtitle {
+    max-width: 760px;
+    margin: 16px 0 0;
+    color: var(--muted);
+    font-size: 1.1rem;
+    line-height: 1.6;
+}
+
+.card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    box-shadow: 0 22px 60px rgba(30, 58, 138, 0.12);
+}
+
+.search-card {
+    padding: 24px;
+}
+
+.search-form label {
+    display: block;
+    margin-bottom: 10px;
+    color: var(--primary-dark);
+    font-weight: 700;
+}
+
+.search-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+}
+
+input {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 15px 16px;
+    color: var(--text);
+    font-size: 1rem;
+}
+
+input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 4px rgba(29, 78, 216, 0.12);
+    outline: none;
+}
+
+button {
+    border: 0;
+    border-radius: 14px;
+    padding: 0 28px;
+    background: var(--primary);
+    color: #ffffff;
+    cursor: pointer;
+    font-size: 1rem;
+    font-weight: 700;
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+button:hover {
+    background: var(--primary-dark);
+    transform: translateY(-1px);
+}
+
+.messages {
+    display: grid;
+    gap: 10px;
+    margin: 18px 0;
+}
+
+.message {
+    border-radius: 14px;
+    padding: 14px 16px;
+    color: var(--text);
+    font-weight: 700;
+}
+
+.message.warning {
+    background: var(--warning-bg);
+}
+
+.message.info {
+    background: var(--info-bg);
+}
+
+.message.error {
+    background: var(--error-bg);
+}
+
+.results-card {
+    margin-top: 24px;
+    overflow: hidden;
+}
+
+.results-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 24px;
+    border-bottom: 1px solid var(--border);
+}
+
+.counter {
+    border-radius: 999px;
+    padding: 8px 14px;
+    background: var(--info-bg);
+    color: var(--primary-dark);
+    font-weight: 700;
+}
+
+.table-wrapper {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 780px;
+}
+
+th,
+td {
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+}
+
+th {
+    color: var(--muted);
+    font-size: 0.82rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+tbody tr:hover {
+    background: #f8fbff;
+}
+
+.badge {
+    display: inline-flex;
+    min-width: 48px;
+    justify-content: center;
+    border-radius: 999px;
+    padding: 6px 10px;
+    font-weight: 700;
+}
+
+.badge.danger {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+}
+
+.badge.ok {
+    background: var(--ok-bg);
+    color: var(--ok-text);
+}
+
+@media (max-width: 700px) {
+    .page {
+        width: min(100% - 20px, 1120px);
+        padding: 28px 0;
+    }
+
+    .search-row,
+    .results-header {
+        grid-template-columns: 1fr;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    button {
+        min-height: 50px;
+    }
+}

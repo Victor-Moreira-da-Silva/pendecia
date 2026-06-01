@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pendências do Paciente</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+    <main class="page">
+        <section class="hero">
+            <div>
+                <p class="eyebrow">Auditoria assistencial</p>
+                <h1>Consulta de processos em aberto</h1>
+                <p class="subtitle">
+                    Busque pelo nome do paciente para localizar atendimentos com falta de alta,
+                    prescrição sem fechamento ou medicação pendente.
+                </p>
+            </div>
+        </section>
+
+        <section class="card search-card">
+            <form method="post" class="search-form">
+                <label for="patient_name">Nome do paciente</label>
+                <div class="search-row">
+                    <input
+                        id="patient_name"
+                        name="patient_name"
+                        type="text"
+                        value="{{ patient_name }}"
+                        placeholder="Ex.: Maria Silva"
+                        autocomplete="off"
+                        autofocus
+                    >
+                    <button type="submit">Buscar</button>
+                </div>
+            </form>
+        </section>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <section class="messages" aria-live="polite">
+                    {% for category, message in messages %}
+                        <div class="message {{ category }}">{{ message }}</div>
+                    {% endfor %}
+                </section>
+            {% endif %}
+        {% endwith %}
+
+        {% if attendances %}
+            <section class="card results-card">
+                <div class="results-header">
+                    <div>
+                        <p class="eyebrow">Resultado</p>
+                        <h2>Atendimentos com pendências</h2>
+                    </div>
+                    <span class="counter">{{ attendances|length }} registro(s)</span>
+                </div>
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Atendimento</th>
+                                <th>Paciente</th>
+                                <th>Data</th>
+                                <th>Sem fechamento</th>
+                                <th>Med. pendente</th>
+                                <th>Falta alta</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for attendance in attendances %}
+                                <tr>
+                                    <td>{{ attendance.cd_atendimento }}</td>
+                                    <td>{{ attendance.nm_paciente }}</td>
+                                    <td>{{ attendance.dt_atendimento.strftime('%d/%m/%Y %H:%M') if attendance.dt_atendimento else '-' }}</td>
+                                    <td>
+                                        <span class="badge {{ 'danger' if attendance.qt_sem_fechamento else 'ok' }}">
+                                            {{ attendance.qt_sem_fechamento }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge {{ 'danger' if attendance.qt_med_pendente else 'ok' }}">
+                                            {{ attendance.qt_med_pendente }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge {{ 'danger' if attendance.falta_alta else 'ok' }}">
+                                            {{ 'Sim' if attendance.falta_alta else 'Não' }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% endif %}
+    </main>
+</body>
+</html>
