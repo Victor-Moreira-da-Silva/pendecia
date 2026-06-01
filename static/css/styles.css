@@ -293,3 +293,95 @@ tbody tr:hover {
         grid-template-columns: 1fr;
     }
 }
+.form-hint {
+    margin: 10px 0 0;
+    color: var(--muted);
+    font-size: 0.92rem;
+}
+
+.summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 24px;
+}
+
+.summary-card {
+    display: grid;
+    gap: 6px;
+    padding: 20px;
+}
+
+.summary-number {
+    color: var(--primary-dark);
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.summary-label {
+    color: var(--muted);
+    font-weight: 700;
+}
+
+.danger-summary .summary-number {
+    color: var(--danger-text);
+}
+
+.ok-summary .summary-number {
+    color: var(--ok-text);
+}
+
+.pending-row {
+    background: #fff7ed;
+}
+
+.patient-code {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.status-pill,
+.process-chip {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 6px 10px;
+    font-size: 0.85rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.status-pill.danger,
+.process-chip.danger {
+    background: var(--danger-bg);
+    color: var(--danger-text);
+}
+
+.status-pill.ok,
+.process-chip.ok {
+    background: var(--ok-bg);
+    color: var(--ok-text);
+}
+
+.process-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 260px;
+}
+
+@media (max-width: 900px) {
+    .summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 520px) {
+    .summary-grid {
+        grid-template-columns: 1fr;
+    }
+}

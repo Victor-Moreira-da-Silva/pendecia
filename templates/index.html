@@ -13,8 +13,8 @@
                 <p class="eyebrow">Auditoria assistencial</p>
                 <h1>Consulta de processos em aberto</h1>
                 <p class="subtitle">
-                    Busque pelo nome do paciente para localizar atendimentos com prescrição
-                    sem fechamento ou medicação pendente. A falta de alta é destacada quando existir.
+                    Busque pelo nome completo ou por partes do nome para visualizar pacientes com nomes similares,
+                    listar todos os atendimentos encontrados e identificar rapidamente se existe alguma pendência no sistema.
                 </p>
             </div>
         </section>
@@ -28,12 +28,15 @@
                         name="patient_name"
                         type="text"
                         value="{{ patient_name }}"
-                        placeholder="Ex.: Maria Silva"
+                        placeholder="Ex.: Maria Silva, Maria ou Silva"
                         autocomplete="off"
                         autofocus
                     >
                     <button type="submit">Buscar</button>
                 </div>
+                <p class="form-hint">
+                    A busca considera cada parte digitada do nome para facilitar a conferência de nomes similares.
+                </p>
             </form>
         </section>
 
@@ -47,12 +50,33 @@
             {% endif %}
         {% endwith %}
 
+         {% if patient_name and attendances %}
+            <section class="summary-grid" aria-label="Resumo da busca">
+                <article class="card summary-card">
+                    <span class="summary-number">{{ summary.total }}</span>
+                    <span class="summary-label">Atendimento(s) listado(s)</span>
+                </article>
+                <article class="card summary-card danger-summary">
+                    <span class="summary-number">{{ summary.with_pending }}</span>
+                    <span class="summary-label">Com pendência</span>
+                </article>
+                <article class="card summary-card ok-summary">
+                    <span class="summary-number">{{ summary.without_pending }}</span>
+                    <span class="summary-label">Sem pendência</span>
+                </article>
+                <article class="card summary-card">
+                    <span class="summary-number">{{ summary.patients }}</span>
+                    <span class="summary-label">Paciente(s) similar(es)</span>
+                </article>
+            </section>
+        {% endif %}
+
         {% if attendances %}
             <section class="card results-card">
                 <div class="results-header">
                     <div>
                         <p class="eyebrow">Resultado</p>
-                        <h2>Atendimentos com pendências</h2>
+                        <h2>Todos os atendimentos encontrados</h2>
                     </div>
                     <span class="counter">{{ attendances|length }} registro(s)</span>
                 </div>
@@ -61,9 +85,11 @@
                     <table>
                         <thead>
                             <tr>
+                                <th>Status</th>
                                 <th>Atendimento</th>
                                 <th>Paciente</th>
                                 <th>Data</th>
+                                <th>Pendências / processos</th>
                                 <th>Sem fechamento</th>
                                 <th>Med. pendente</th>
                                 <th>Falta alta</th>
@@ -72,10 +98,26 @@
                         </thead>
                         <tbody>
                             {% for attendance in attendances %}
-                                <tr>
+                                  <tr class="{{ 'pending-row' if attendance.qt_pendencias else '' }}">
+                                    <td>
+                                        <span class="status-pill {{ 'danger' if attendance.qt_pendencias else 'ok' }}">
+                                            {{ 'Com pendência' if attendance.qt_pendencias else 'Sem pendência' }}
+                                        </span>
                                     <td>{{ attendance.cd_atendimento }}</td>
-                                    <td>{{ attendance.nm_paciente }}</td>
+                                    <td>
+                                        <strong>{{ attendance.nm_paciente }}</strong>
+                                        <span class="patient-code">Paciente: {{ attendance.cd_paciente }}</span>
+                                    </td>
                                     <td>{{ attendance.dt_atendimento.strftime('%d/%m/%Y %H:%M') if attendance.dt_atendimento else '-' }}</td>
+                                    <td>
+                                        <div class="process-list">
+                                            {% for processo in attendance.processos_pendentes %}
+                                                <span class="process-chip danger">{{ processo }}</span>
+                                            {% else %}
+                                                <span class="process-chip ok">Nenhuma pendência identificada</span>
+                                            {% endfor %}
+                                        </div>
+                                    </td>
                                     <td>
                                         <span class="badge {{ 'danger' if attendance.qt_sem_fechamento else 'ok' }}">
                                             {{ attendance.qt_sem_fechamento }}

@@ -105,6 +105,7 @@ medicacao_pendente AS (
 )
 SELECT
     a.CD_ATENDIMENTO,
+    p.CD_PACIENTE,
     p.NM_PACIENTE,
     a.DT_ATENDIMENTO,
     NVL(sf.QT_SEM_FECHAMENTO, 0) AS QT_SEM_FECHAMENTO,
@@ -112,7 +113,12 @@ SELECT
     CASE
         WHEN a.DT_ALTA IS NULL THEN 'SIM'
         ELSE 'NAO'
-    END AS FALTA_ALTA
+    END AS FALTA_ALTA,
+    (
+        NVL(sf.QT_SEM_FECHAMENTO, 0)
+        + NVL(mp.QT_MED_PENDENTE, 0)
+        + CASE WHEN a.DT_ALTA IS NULL THEN 1 ELSE 0 END
+    ) AS QT_PENDENCIAS
 FROM ATENDIME a
 JOIN PACIENTE p
     ON p.CD_PACIENTE = a.CD_PACIENTE
@@ -120,12 +126,10 @@ LEFT JOIN sem_fechamento sf
     ON sf.CD_ATENDIMENTO = a.CD_ATENDIMENTO
 LEFT JOIN medicacao_pendente mp
     ON mp.CD_ATENDIMENTO = a.CD_ATENDIMENTO
-WHERE UPPER(p.NM_PACIENTE) LIKE UPPER(:patient_name)
-  AND (
-        NVL(sf.QT_SEM_FECHAMENTO, 0) > 0
-     OR NVL(mp.QT_MED_PENDENTE, 0) > 0
-  )
-ORDER BY a.DT_ATENDIMENTO DESC
+WHERE {{patient_name_filter}}
+ORDER BY
+    QT_PENDENCIAS DESC,
+    a.DT_ATENDIMENTO DESC
 """
 
 
@@ -179,24 +183,74 @@ def normalize_detail_row(row: dict[str, Any] | None) -> dict[str, Any] | None:
 def normalize_detail_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{key.lower(): value for key, value in row.items()} for row in rows]
 
+def pending_processes(row: dict[str, Any]) -> list[str]:
+    processes = []
+    if row.get("QT_SEM_FECHAMENTO", 0):
+        processes.append(
+            f"Prescrição sem fechamento ({row.get('QT_SEM_FECHAMENTO', 0)})"
+        )
+    if row.get("QT_MED_PENDENTE", 0):
+        processes.append(
+            f"Medicação pendente ({row.get('QT_MED_PENDENTE', 0)})"
+        )
+    if row.get("FALTA_ALTA") == "SIM":
+        processes.append("Falta alta")
+    return processes
+
 
 def normalize_row(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "cd_atendimento": row.get("CD_ATENDIMENTO"),
+        "cd_paciente": row.get("CD_PACIENTE"),
         "nm_paciente": row.get("NM_PACIENTE"),
         "dt_atendimento": row.get("DT_ATENDIMENTO"),
         "qt_sem_fechamento": row.get("QT_SEM_FECHAMENTO", 0),
         "qt_med_pendente": row.get("QT_MED_PENDENTE", 0),
+        "qt_pendencias": row.get("QT_PENDENCIAS", 0),
         "falta_alta": row.get("FALTA_ALTA") == "SIM",
+        "processos_pendentes": pending_processes(row),
     }
+
+def build_patient_name_filter(patient_name: str) -> tuple[str, dict[str, str]]:
+    terms = [term for term in patient_name.upper().split() if len(term) >= 2]
+    if not terms:
+        return "UPPER(p.NM_PACIENTE) LIKE :patient_name_0", {
+            "patient_name_0": f"%{patient_name.strip().upper()}%"
+        }
+
+    filters = []
+    params = {}
+    for index, term in enumerate(terms):
+        param_name = f"patient_name_{index}"
+        filters.append(f"UPPER(p.NM_PACIENTE) LIKE :{param_name}")
+        params[param_name] = f"%{term}%"
+
+    return " OR ".join(filters), params
 
 
 def search_patient_attendances(patient_name: str) -> list[dict[str, Any]]:
-    search_term = f"%{patient_name.strip()}%"
+    patient_name_filter, params = build_patient_name_filter(patient_name)
+    query = PATIENT_ATTENDANCE_QUERY.format(
+        patient_name_filter=patient_name_filter,
+    )
     with get_oracle_connection() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(PATIENT_ATTENDANCE_QUERY, patient_name=search_term)
+            cursor.execute(query, params)
             return [normalize_row(row) for row in rows_as_dicts(cursor)]
+
+def summarize_attendances(attendances: list[dict[str, Any]]) -> dict[str, int]:
+    with_pending = sum(1 for attendance in attendances if attendance["qt_pendencias"])
+    patient_codes = {
+        attendance["cd_paciente"]
+        for attendance in attendances
+        if attendance.get("cd_paciente") is not None
+    }
+    return {
+        "total": len(attendances),
+        "with_pending": with_pending,
+        "without_pending": len(attendances) - with_pending,
+        "patients": len(patient_codes),
+    }
 
 
 def fetch_one(cursor, query: str, **params: Any) -> dict[str, Any] | None:
@@ -255,6 +309,7 @@ def get_attendance_details(
 @app.route("/", methods=["GET", "POST"])
 def index():
     attendances = []
+    summary = summarize_attendances(attendances)
     patient_name = ""
 
     if request.method == "POST":
@@ -264,10 +319,10 @@ def index():
         else:
             try:
                 attendances = search_patient_attendances(patient_name)
+                summary = summarize_attendances(attendances)
                 if not attendances:
                     flash(
-                        "Nenhum atendimento com prescrição sem fechamento ou "
-                        "medicação pendente foi encontrado.",
+                        "Nenhum atendimento foi encontrado para esse nome ou nomes similares.",
                         "info",
                     )
             except Exception as exc:  # noqa: BLE001 - surface operational DB errors to the UI
@@ -276,6 +331,7 @@ def index():
     return render_template(
         "index.html",
         attendances=attendances,
+        summary=summary,
         patient_name=patient_name,
     )
 
