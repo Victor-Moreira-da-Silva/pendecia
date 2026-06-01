@@ -13,8 +13,8 @@
                 <p class="eyebrow">Auditoria assistencial</p>
                 <h1>Consulta de processos em aberto</h1>
                 <p class="subtitle">
-                    Busque pelo nome do paciente para localizar atendimentos com falta de alta,
-                    prescrição sem fechamento ou medicação pendente.
+                    Busque pelo nome do paciente para localizar atendimentos com prescrição
+                    sem fechamento ou medicação pendente. A falta de alta é destacada quando existir.
                 </p>
             </div>
         </section>
@@ -67,6 +67,7 @@
                                 <th>Sem fechamento</th>
                                 <th>Med. pendente</th>
                                 <th>Falta alta</th>
+                                <th>Detalhes</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -89,6 +90,11 @@
                                         <span class="badge {{ 'danger' if attendance.falta_alta else 'ok' }}">
                                             {{ 'Sim' if attendance.falta_alta else 'Não' }}
                                         </span>
+                                    </td>
+                                    <td>
+                                        <a class="detail-link" href="{{ url_for('attendance_detail', cd_atendimento=attendance.cd_atendimento) }}">
+                                            Ver dados
+                                        </a>
                                     </td>
                                 </tr>
                             {% endfor %}

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dados do Atendimento {{ cd_atendimento }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+    <main class="page">
+        <section class="hero">
+            <div>
+                <p class="eyebrow">Auditoria assistencial</p>
+                <h1>Dados do atendimento {{ cd_atendimento }}</h1>
+                <p class="subtitle">
+                    Consultas complementares de alta, itens de prescrição, checagens de medicação
+                    e resumo do atendimento.
+                </p>
+            </div>
+            <a class="back-link" href="{{ url_for('index') }}">Voltar</a>
+        </section>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <section class="messages" aria-live="polite">
+                    {% for category, message in messages %}
+                        <div class="message {{ category }}">{{ message }}</div>
+                    {% endfor %}
+                </section>
+            {% endif %}
+        {% endwith %}
+
+        <section class="card search-card detail-form-card">
+            <form method="get" class="search-form">
+                <label for="cd_pre_med">Código da prescrição (CD_PRE_MED)</label>
+                <div class="search-row">
+                    <input
+                        id="cd_pre_med"
+                        name="cd_pre_med"
+                        type="number"
+                        value="{{ cd_pre_med }}"
+                        placeholder="Informe para listar itens da prescrição"
+                    >
+                    <button type="submit">Buscar itens</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="detail-grid">
+            <article class="card detail-card">
+                <p class="eyebrow">Alta médica</p>
+                <dl>
+                    <dt>Atendimento</dt>
+                    <dd>{{ details.medical_discharge.cd_atendimento|format_value if details.medical_discharge else '-' }}</dd>
+                    <dt>Data</dt>
+                    <dd>{{ details.medical_discharge.dt_alta_medica|format_value if details.medical_discharge else '-' }}</dd>
+                    <dt>Hora</dt>
+                    <dd>{{ details.medical_discharge.hr_alta_medica|format_value if details.medical_discharge else '-' }}</dd>
+                    <dt>Usuário</dt>
+                    <dd>{{ details.medical_discharge.nm_usuario_alta_medica|format_value if details.medical_discharge else '-' }}</dd>
+                </dl>
+            </article>
+
+            <article class="card detail-card">
+                <p class="eyebrow">Alta hospitalar</p>
+                <dl>
+                    <dt>Atendimento</dt>
+                    <dd>{{ details.discharge.cd_atendimento|format_value if details.discharge else '-' }}</dd>
+                    <dt>Data</dt>
+                    <dd>{{ details.discharge.dt_alta|format_value if details.discharge else '-' }}</dd>
+                    <dt>Hora</dt>
+                    <dd>{{ details.discharge.hr_alta|format_value if details.discharge else '-' }}</dd>
+                    <dt>Usuário</dt>
+                    <dd>{{ details.discharge.nm_usuario_alta|format_value if details.discharge else '-' }}</dd>
+                </dl>
+            </article>
+
+            <article class="card detail-card">
+                <p class="eyebrow">Resumo de checagem</p>
+                <dl>
+                    <dt>Atendimento</dt>
+                    <dd>{{ details.checking_summary.cd_atendimento|format_value if details.checking_summary else '-' }}</dd>
+                    <dt>Alta médica</dt>
+                    <dd>{{ details.checking_summary.dt_alta_medica|format_value if details.checking_summary else '-' }}</dd>
+                    <dt>Alta</dt>
+                    <dd>{{ details.checking_summary.dt_alta|format_value if details.checking_summary else '-' }}</dd>
+                    <dt>Itens medicação</dt>
+                    <dd>{{ details.checking_summary.qt_itens_medicacao|format_value if details.checking_summary else '-' }}</dd>
+                    <dt>Sem checagem</dt>
+                    <dd>{{ details.checking_summary.qt_sem_checagem|format_value if details.checking_summary else '-' }}</dd>
+                </dl>
+            </article>
+        </section>
+
+        <section class="card results-card">
+            <div class="results-header">
+                <div>
+                    <p class="eyebrow">HRITPRE_MED</p>
+                    <h2>Checagens de medicação</h2>
+                </div>
+                <span class="counter">{{ details.medication_checks|length }} registro(s)</span>
+            </div>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Atendimento</th>
+                            <th>Item</th>
+                            <th>Medicação</th>
+                            <th>Fechamento</th>
+                            <th>Qtd. administrada</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for check in details.medication_checks %}
+                            <tr>
+                                <td>{{ check.cd_atendimento|format_value }}</td>
+                                <td>{{ check.cd_itpre_med|format_value }}</td>
+                                <td>{{ check.dh_medicacao|format_value }}</td>
+                                <td>{{ check.cd_fechamento|format_value }}</td>
+                                <td>{{ check.qt_administrada|format_value }}</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="5">Nenhuma checagem encontrada.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card results-card">
+            <div class="results-header">
+                <div>
+                    <p class="eyebrow">ITPRE_MED</p>
+                    <h2>Itens da prescrição</h2>
+                </div>
+                <span class="counter">{{ details.prescription_items|length }} registro(s)</span>
+            </div>
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Item</th>
+                            <th>Descrição</th>
+                            <th>Inicial</th>
+                            <th>Final</th>
+                            <th>Situação</th>
+                            <th>Cancelado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in details.prescription_items %}
+                            <tr>
+                                <td>{{ item.cd_itpre_med|format_value }}</td>
+                                <td>{{ item.ds_itpre_med|format_value }}</td>
+                                <td>{{ item.dh_inicial|format_value }}</td>
+                                <td>{{ item.dh_final|format_value }}</td>
+                                <td>{{ item.tp_situacao|format_value }}</td>
+                                <td>{{ item.sn_cancelado|format_value }}</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="6">Informe um CD_PRE_MED para listar os itens da prescrição.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

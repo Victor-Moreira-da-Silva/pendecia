@@ -9,16 +9,16 @@ app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY", "pendecia-dev-secret")
 
 
-PATIENT_ATTENDANCE_QUERY = """
-WITH sem_fechamento AS (
+PRESCRIPTIONS_WITHOUT_CLOSING_QUERY = """
     SELECT
         CD_ATENDIMENTO,
         COUNT(*) QT_SEM_FECHAMENTO
     FROM HRITPRE_MED
     WHERE CD_FECHAMENTO IS NULL
     GROUP BY CD_ATENDIMENTO
-),
-medicacao_pendente AS (
+"""
+
+PENDING_MEDICATION_QUERY = """
     SELECT
         CD_ATENDIMENTO,
         COUNT(*) QT_MED_PENDENTE
@@ -26,6 +26,82 @@ medicacao_pendente AS (
     WHERE TP_SITUACAO = 'INI'
       AND TP_PEDIDO = 'MED'
     GROUP BY CD_ATENDIMENTO
+"""
+
+
+MEDICAL_DISCHARGE_QUERY = """
+SELECT
+    CD_ATENDIMENTO,
+    DT_ALTA_MEDICA,
+    HR_ALTA_MEDICA,
+    NM_USUARIO_ALTA_MEDICA
+FROM ATENDIME
+WHERE CD_ATENDIMENTO = :CD_ATENDIMENTO
+"""
+
+DISCHARGE_QUERY = """
+SELECT
+    CD_ATENDIMENTO,
+    DT_ALTA,
+    HR_ALTA,
+    NM_USUARIO_ALTA
+FROM ATENDIME
+WHERE CD_ATENDIMENTO = :CD_ATENDIMENTO
+"""
+
+PRESCRIPTION_ITEMS_QUERY = """
+SELECT
+    I.CD_ITPRE_MED,
+    I.DS_ITPRE_MED,
+    I.DH_INICIAL,
+    I.DH_FINAL,
+    I.TP_SITUACAO,
+    I.SN_CANCELADO
+FROM ITPRE_MED I
+WHERE I.CD_PRE_MED = :CD_PRE_MED
+ORDER BY I.DH_INICIAL DESC
+"""
+
+MEDICATION_CHECKS_QUERY = """
+SELECT
+    H.CD_ATENDIMENTO,
+    H.CD_ITPRE_MED,
+    H.DH_MEDICACAO,
+    H.CD_FECHAMENTO,
+    H.QT_ADMINISTRADA
+FROM HRITPRE_MED H
+WHERE H.CD_ATENDIMENTO = :CD_ATENDIMENTO
+ORDER BY H.DH_MEDICACAO
+"""
+
+ATTENDANCE_CHECKING_SUMMARY_QUERY = """
+SELECT
+    A.CD_ATENDIMENTO,
+    A.DT_ALTA_MEDICA,
+    A.DT_ALTA,
+    COUNT(DISTINCT H.CD_ITPRE_MED) QT_ITENS_MEDICACAO,
+    SUM(
+        CASE
+            WHEN H.CD_FECHAMENTO IS NULL THEN 1
+            ELSE 0
+        END
+    ) QT_SEM_CHECAGEM
+FROM ATENDIME A
+LEFT JOIN HRITPRE_MED H
+    ON H.CD_ATENDIMENTO = A.CD_ATENDIMENTO
+WHERE A.CD_ATENDIMENTO = :CD_ATENDIMENTO
+GROUP BY
+    A.CD_ATENDIMENTO,
+    A.DT_ALTA_MEDICA,
+    A.DT_ALTA
+"""
+
+PATIENT_ATTENDANCE_QUERY = f"""
+WITH sem_fechamento AS (
+{PRESCRIPTIONS_WITHOUT_CLOSING_QUERY}
+),
+medicacao_pendente AS (
+{PENDING_MEDICATION_QUERY}
 )
 SELECT
     a.CD_ATENDIMENTO,
@@ -38,14 +114,16 @@ SELECT
         ELSE 'NAO'
     END AS FALTA_ALTA
 FROM ATENDIME a
-JOIN PACIENTE p ON p.CD_PACIENTE = a.CD_PACIENTE
-LEFT JOIN sem_fechamento sf ON sf.CD_ATENDIMENTO = a.CD_ATENDIMENTO
-LEFT JOIN medicacao_pendente mp ON mp.CD_ATENDIMENTO = a.CD_ATENDIMENTO
+JOIN PACIENTE p
+    ON p.CD_PACIENTE = a.CD_PACIENTE
+LEFT JOIN sem_fechamento sf
+    ON sf.CD_ATENDIMENTO = a.CD_ATENDIMENTO
+LEFT JOIN medicacao_pendente mp
+    ON mp.CD_ATENDIMENTO = a.CD_ATENDIMENTO
 WHERE UPPER(p.NM_PACIENTE) LIKE UPPER(:patient_name)
   AND (
-      a.DT_ALTA IS NULL
-      OR NVL(sf.QT_SEM_FECHAMENTO, 0) > 0
-      OR NVL(mp.QT_MED_PENDENTE, 0) > 0
+        NVL(sf.QT_SEM_FECHAMENTO, 0) > 0
+     OR NVL(mp.QT_MED_PENDENTE, 0) > 0
   )
 ORDER BY a.DT_ATENDIMENTO DESC
 """
@@ -76,6 +154,30 @@ def get_oracle_connection():
         password=ORACLE_PASSWORD,
         dsn=ORACLE_DSN
     )
+def format_value(value: Any) -> Any:
+    if value is None:
+        return "-"
+    if hasattr(value, "strftime"):
+        return value.strftime("%d/%m/%Y %H:%M")
+    return value
+
+
+app.jinja_env.filters["format_value"] = format_value
+
+
+def rows_as_dicts(cursor) -> list[dict[str, Any]]:
+    columns = [column[0] for column in cursor.description]
+    return [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+
+def normalize_detail_row(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    return {key.lower(): value for key, value in row.items()}
+
+
+def normalize_detail_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{key.lower(): value for key, value in row.items()} for row in rows]
 
 
 def normalize_row(row: dict[str, Any]) -> dict[str, Any]:
@@ -94,8 +196,60 @@ def search_patient_attendances(patient_name: str) -> list[dict[str, Any]]:
     with get_oracle_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(PATIENT_ATTENDANCE_QUERY, patient_name=search_term)
-            columns = [column[0] for column in cursor.description]
-            return [normalize_row(dict(zip(columns, row))) for row in cursor.fetchall()]
+            return [normalize_row(row) for row in rows_as_dicts(cursor)]
+
+
+def fetch_one(cursor, query: str, **params: Any) -> dict[str, Any] | None:
+    cursor.execute(query, params)
+    rows = rows_as_dicts(cursor)
+    if not rows:
+        return None
+    return normalize_detail_row(rows[0])
+
+
+def fetch_all(cursor, query: str, **params: Any) -> list[dict[str, Any]]:
+    cursor.execute(query, params)
+    return normalize_detail_rows(rows_as_dicts(cursor))
+
+
+def get_attendance_details(
+    cd_atendimento: int,
+    cd_pre_med: int | None = None,
+) -> dict[str, Any]:
+    with get_oracle_connection() as connection:
+        with connection.cursor() as cursor:
+            details = {
+                "medical_discharge": fetch_one(
+                    cursor,
+                    MEDICAL_DISCHARGE_QUERY,
+                    CD_ATENDIMENTO=cd_atendimento,
+                ),
+                "discharge": fetch_one(
+                    cursor,
+                    DISCHARGE_QUERY,
+                    CD_ATENDIMENTO=cd_atendimento,
+                ),
+                "checking_summary": fetch_one(
+                    cursor,
+                    ATTENDANCE_CHECKING_SUMMARY_QUERY,
+                    CD_ATENDIMENTO=cd_atendimento,
+                ),
+                "medication_checks": fetch_all(
+                    cursor,
+                    MEDICATION_CHECKS_QUERY,
+                    CD_ATENDIMENTO=cd_atendimento,
+                ),
+                "prescription_items": [],
+            }
+
+            if cd_pre_med is not None:
+                details["prescription_items"] = fetch_all(
+                    cursor,
+                    PRESCRIPTION_ITEMS_QUERY,
+                    CD_PRE_MED=cd_pre_med,
+                )
+
+            return details
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -111,7 +265,11 @@ def index():
             try:
                 attendances = search_patient_attendances(patient_name)
                 if not attendances:
-                    flash("Nenhum atendimento com pendência foi encontrado.", "info")
+                    flash(
+                        "Nenhum atendimento com prescrição sem fechamento ou "
+                        "medicação pendente foi encontrado.",
+                        "info",
+                    )
             except Exception as exc:  # noqa: BLE001 - surface operational DB errors to the UI
                 flash(str(exc), "error")
 
@@ -121,6 +279,35 @@ def index():
         patient_name=patient_name,
     )
 
+@app.route("/atendimento/<int:cd_atendimento>")
+def attendance_detail(cd_atendimento: int):
+    cd_pre_med = request.args.get("cd_pre_med", "").strip()
+    cd_pre_med_value = None
+
+    if cd_pre_med:
+        try:
+            cd_pre_med_value = int(cd_pre_med)
+        except ValueError:
+            flash("Informe um código de prescrição válido.", "warning")
+
+    try:
+        details = get_attendance_details(cd_atendimento, cd_pre_med_value)
+    except Exception as exc:  # noqa: BLE001 - surface operational DB errors to the UI
+        flash(str(exc), "error")
+        details = {
+            "medical_discharge": None,
+            "discharge": None,
+            "checking_summary": None,
+            "medication_checks": [],
+            "prescription_items": [],
+        }
+
+    return render_template(
+        "attendance_detail.html",
+        cd_atendimento=cd_atendimento,
+        cd_pre_med=cd_pre_med,
+        details=details,
+    )
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")), debug=True)
